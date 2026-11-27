@@ -1,0 +1,50 @@
+name: Build Page Images
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/build-pages.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download source APK (15 Lines Hefz/Hafezi Quran)
+        run: curl -fL -o golap.apk "https://pool.apk.aptoide.com/appupdater/com-golap-hefzquran-85-75246853-81321139157167dfec19143ad75677f3.apk"
+
+      - name: Extract and convert page images
+        run: |
+          pip install --quiet pillow
+          mkdir -p extracted pages
+          unzip -o -q golap.apk 'res/drawable-hdpi-v4/page*.gif' -d extracted
+          python3 - <<'PY'
+          from PIL import Image
+          import os
+          src = 'extracted/res/drawable-hdpi-v4'
+          count = 0
+          for n in range(3, 613):
+              im = Image.open(os.path.join(src, 'page%03d.gif' % n)).convert('RGB')
+              w, h = im.size
+              im = im.resize((1000, round(h * 1000 / w)), Image.LANCZOS)
+              im.save('pages/page%03d.jpg' % (n - 2), quality=82)
+              count += 1
+          print('converted pages:', count)
+          PY
+          ls pages | wc -l
+
+      - name: Commit pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add pages
+          git commit -m "Hafezi Quran page images (610 pages)" || echo "no changes"
+          git push
